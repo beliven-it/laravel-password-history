@@ -2,6 +2,12 @@
 
 All notable changes to `laravel-password-history` will be documented in this file.
 
+## 2.0.1 - 2026-12-16
+
+### Fixed
+
+- `Auth::logoutOtherDevices()` no longer throws `PasswordInHistoryException`: rehashing the current password through the auth user provider is accepted without touching the history.
+
 ## 2.0.0 - 2026-12-16
 
 ### Added
@@ -21,6 +27,9 @@ All notable changes to `laravel-password-history` will be documented in this fil
 - Require PHP 8.3 and Laravel 12 or 13.
 - Reject updates to external password hashes by default; `password-history.reject_hashed_updates=false` restores permissive handling.
 - Customize the password column through `passwordHistoryColumn()` instead of the trait's former `password_field_column` property.
+- `PasswordInHistoryException` extends `Illuminate\Validation\ValidationException`, so a reused password answers 422 instead of 400.
+- The `hash` binding resolves to `Beliven\PasswordHistory\Hashing\RecordingHashManager`, a subclass of `Illuminate\Hashing\HashManager`.
+- `PasswordHistory::addPasswordToHistory()` throws `PasswordAlreadyHashedException` for a hashed value instead of returning `null`.
 
 ## 1.3.0 - 2026-06-22
 
