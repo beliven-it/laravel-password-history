@@ -10,64 +10,56 @@ use Illuminate\Support\Facades\Hash;
 
 class PasswordHistory
 {
-    private function getModelPasswordHistoryCount(Model $model): int
+    public function hasPasswordInHistory(Model $model, #[\SensitiveParameter] string $newPassword): bool
     {
-        return PasswordHash::byModel($model)->count();
+        return PasswordHash::byModel($model)
+            ->pluck('hash')
+            ->contains(fn (string $hash) => Hash::check($newPassword, $hash));
     }
 
-    private function removeModelOldestHash(Model $model): void
+    public function addPasswordToHistory(Model $model, #[\SensitiveParameter] string $newPassword): ?PasswordHash
     {
-        PasswordHash::byModel($model)
-            ->orderBy('created_at', 'asc')
-            ->first()
-            ->delete();
-    }
-
-    public function hasPasswordInHistory(Model $model, string $newPassword): bool
-    {
-        $listOfPasswords = PasswordHash::byModel($model)->get();
-
-        foreach ($listOfPasswords as $password) {
-            $hash = $password->getAttribute('hash');
-
-            if (Hash::check($newPassword, $hash)) {
-                return true;
-            }
+        if (Hash::isHashed($newPassword)) {
+            return null;
         }
 
-        return false;
+        if ($this->hasPasswordInHistory($model, $newPassword)) {
+            throw new PasswordInHistoryException;
+        }
+
+        return $this->recordPassword($model, $newPassword);
     }
 
-    public function addPasswordToHistory(Model $model, string $newPassword): ?PasswordHash
+    // Skips the history check so callers that already ran it do not pay the hash comparisons twice.
+    public function recordPassword(Model $model, #[\SensitiveParameter] string $newPassword): PasswordHash
     {
-        $historyDepth = config('password-history.depth');
+        return DB::transaction(function () use ($model, $newPassword) {
+            $entry = new PasswordHash;
+            $entry->hash = Hash::make($newPassword);
+            $entry->model()->associate($model);
+            $entry->save();
 
-        return DB::transaction(function () use ($model, $newPassword, $historyDepth) {
-            $isHashed = Hash::isHashed($newPassword);
+            $this->trimHistory($model);
 
-            if ($isHashed) {
-                return null;
-            }
-
-            if ($this->hasPasswordInHistory($model, $newPassword)) {
-                throw new PasswordInHistoryException;
-            }
-
-            $newPassword = Hash::make($newPassword);
-            $password_instance = new PasswordHash;
-            $password_instance->hash = $newPassword;
-            $password_instance->model()->associate($model);
-            $password_instance->save();
-
-            $passwordHistoryCount = $this->getModelPasswordHistoryCount($model);
-
-            if ($historyDepth > 0) {
-                if ($passwordHistoryCount > $historyDepth) {
-                    $this->removeModelOldestHash($model);
-                }
-            }
-
-            return $password_instance;
+            return $entry;
         });
+    }
+
+    private function trimHistory(Model $model): void
+    {
+        $depth = (int) config('password-history.depth');
+
+        if ($depth <= 0) {
+            return;
+        }
+
+        $kept = PasswordHash::byModel($model)
+            ->orderByDesc('id')
+            ->limit($depth)
+            ->pluck('id');
+
+        PasswordHash::byModel($model)
+            ->whereNotIn('id', $kept)
+            ->delete();
     }
 }
