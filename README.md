@@ -13,7 +13,14 @@
 
 </p>
 
-This package allows you to keep track of the last passwords used by a user.
+This package keeps the last passwords of a model, usually `User`, and refuses a new password that is already in that history.
+
+Add the trait, assign passwords in plain text as you would anyway, and the package does the rest: it hashes the password, checks it against the history, stores it and trims the old entries.
+
+## Requirements
+
+- PHP 8.3 or later
+- Laravel 12 or 13
 
 ## Installation
 
@@ -40,18 +47,19 @@ This is the contents of the published config file:
 
 ```php
 return [
-    // Use -1 for unlimited history
+    // Number of previous passwords remembered per model. Zero or a negative value keeps them all.
     'depth' => (int) env('PASSWORD_HISTORY_DEPTH', 10),
+
+    // An already hashed password cannot be compared with the history, so changing it to one is refused.
+    'reject_hashed_updates' => (bool) env('PASSWORD_HISTORY_REJECT_HASHED_UPDATES', true),
 ];
 ```
 
-The only value configurable is the depth of the password history. This value is the number of passwords that will be stored in the history. When a user tries to set a password that is in the history, the validation will fail.
+The history includes the current password, so with a depth of 10 a user cannot reuse any of their last 10 passwords.
 
 ## Usage
 
-The library allow to apply a trait in your own models.
-
-Let's try to use in the `User` model:
+Add the trait to your model:
 
 ```php
 <?php
@@ -59,81 +67,105 @@ Let's try to use in the `User` model:
 namespace App\Models;
 
 use Beliven\PasswordHistory\Traits\HasPasswordHistory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
 class User extends Authenticatable
 {
     use HasPasswordHistory;
-    // ... other code
 }
 ```
 
-Now, when you need to create / update a user password you can use the following procedure:
+Then set passwords in plain text, through any Eloquent path:
 
 ```php
-$user->password = $password_from_request;
+$user->password = $request->password;
 $user->save();
+
+$user->update(['password' => $request->password]);
+
+User::create(['email' => $email, 'password' => $password]);
 ```
 
-You can also use a rule in your request validation:
+The trait applies the `hashed` cast to the password column by itself. You do not need to declare it, and keeping `'password' => 'hashed'` in your model is harmless.
+
+### Validation rule
+
+The rule reports a reused password together with the other validation errors of the form:
 
 ```php
-<?php
-
-namespace App\Http\Requests\Auth;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 use Beliven\PasswordHistory\Rules\HasPasswordInHistory;
+use Illuminate\Validation\Rules\Password;
 
-class UpdatePasswordRequest extends FormRequest
+public function rules(): array
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Get the validation rules that apply to the request.
-     */
-    public function rules(): array
-    {
-        return [
-            'password_current' => 'required|current_password:api|max:100',
-            'password'         => [
-                'required',
-                'confirmed',
-                'string',
-                Password::min(8)
-                    ->mixedCase()
-                    ->numbers()
-                    ->symbols()
-                    ->uncompromised(),
-                new HasPasswordInHistory($this->user()),
-            ],
-        ];
-    }
+    return [
+        'current_password' => ['required', 'current_password'],
+        'password'         => [
+            'required',
+            'confirmed',
+            'string',
+            Password::min(8)->mixedCase()->numbers()->symbols()->uncompromised(),
+            new HasPasswordInHistory($this->user()),
+        ],
+    ];
 }
 ```
 
-> **Warning!!**:
->
-> For password checking is important to **provide the plain text password** and **NOT the hashed password**.
-> otherwise an exception will be thrown. 
-> Make sure to check your code before using this package.
+Without the rule you are still protected: saving a reused password throws `PasswordInHistoryException`, which Laravel renders as a validation error on the password field (a 422 response for JSON requests, a redirect back with errors otherwise).
+
+### Plain text only
+
+A password hash carries a random salt, so it cannot be compared with the history. The package therefore needs the plain text password, and it reacts when it does not get it:
+
+| Situation | Behaviour |
+|---|---|
+| Updating a password with an already hashed value | `PasswordAlreadyHashedException`, unless `reject_hashed_updates` is `false` |
+| Creating a model with an already hashed value | Accepted without history, so factories and seeders keep working |
+| A set mutator on the password column | `LogicException` as soon as the model is instantiated |
+
+Password reset and update code generated by starter kits sometimes hashes the password before saving it. Assign the plain value instead:
 
 ```php
-<?php
+// Before
+$user->forceFill(['password' => Hash::make($input['password'])])->save();
 
-# Allowed
-$user->password = 'password';
-
-# Not allowed
-$user->password = Hash::make('password');
-
-# This throw an exception of type PasswordAlreadyHashedException
+// After
+$user->forceFill(['password' => $input['password']])->save();
 ```
+
+### Custom password column
+
+Override `passwordHistoryColumn()` when the password is not stored in `password`:
+
+```php
+public function passwordHistoryColumn(): string
+{
+    return 'secret';
+}
+```
+
+### UUID or ULID keys
+
+The migration uses `morphs()`, which expects integer keys. For models with UUID or ULID keys, replace it with `uuidMorphs('model')` or `ulidMorphs('model')` in the published migration before running it.
+
+### Deleting models
+
+Deleting a model removes its history. A soft deleted model keeps it until it is force deleted, so a restored model keeps its history.
+
+### What is not tracked
+
+The history relies on model events, so changes that skip them are not checked or recorded: `saveQuietly()`, `updateQuietly()`, query builder updates such as `User::whereKey($id)->update([...])`, and raw queries.
+
+Each check compares the new password with every stored hash, and each comparison costs as much as a login. Keep the depth reasonable, especially with an unlimited history.
+
+## Upgrading from 1.x
+
+- PHP 8.3 and Laravel 12 are now the minimum versions.
+- Updating a password with an already hashed value throws `PasswordAlreadyHashedException`. Assign the plain password, or set `reject_hashed_updates` to `false`.
+- `PasswordHistory::addPasswordToHistory()` throws `PasswordAlreadyHashedException` for a hashed value instead of returning `null`.
+- A reused password answers 422 with a validation error instead of a 400 response.
+- Models with a set mutator on the password column throw `LogicException`: remove the mutator, the trait hashes the password itself.
+- For models registered in a morph map, 1.x stored the history but never found it, so it was never checked or trimmed. It is now: entries saved meanwhile count towards the history and are trimmed at the next password change.
 
 ## Testing
 
