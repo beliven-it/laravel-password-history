@@ -83,7 +83,7 @@ trait HasPasswordHistory
         }
 
         if (PasswordHistory::hasPasswordInHistory($this, $plain)) {
-            throw new PasswordInHistoryException;
+            throw new PasswordInHistoryException($this->passwordHistoryColumn());
         }
     }
 
