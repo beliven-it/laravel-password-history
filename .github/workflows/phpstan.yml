@@ -2,10 +2,13 @@ name: PHPStan
 
 on:
   push:
-    paths:
+    branches: [main]
+    paths: &paths
       - '**.php'
       - 'phpstan.neon.dist'
       - '.github/workflows/phpstan.yml'
+  pull_request:
+    paths: *paths
 
 jobs:
   phpstan:
@@ -25,4 +28,4 @@ jobs:
         uses: ramsey/composer-install@v3
 
       - name: Run PHPStan
-        run: ./vendor/bin/phpstan --error-format=github
+        run: ./vendor/bin/phpstan --error-format=github --memory-limit=1G
