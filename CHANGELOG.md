@@ -2,6 +2,26 @@
 
 All notable changes to `laravel-password-history` will be documented in this file.
 
+## 2.0.0 - 2026-12-16
+
+### Added
+
+- Automatically validate the authenticated trait user's password history through Laravel's default password policy, preserving application complexity requirements and custom rules. Nested form errors use the field's own path, including Filament's `data.password`.
+- Allow automatic default-policy integration to be disabled with `password-history.register_default_rule` for applications that validate passwords for other users or auth guards.
+- Check and record passwords produced by `Hash::make()` and `bcrypt()` before assignment; keep login rehashes out of the history and clear temporary plaintext mappings after each request, job or command.
+
+### Fixed
+
+- Look up and trim history using the model's morph class and primary key, and clear it when a model is permanently deleted.
+- Track password assignments safely across casts, mutators and model lifecycle events.
+- Report password reuse as a Laravel validation exception, including when the exception handler is decorated.
+
+### Breaking changes
+
+- Require PHP 8.3 and Laravel 12 or 13.
+- Reject updates to external password hashes by default; `password-history.reject_hashed_updates=false` restores permissive handling.
+- Customize the password column through `passwordHistoryColumn()` instead of the trait's former `password_field_column` property.
+
 ## 1.3.0 - 2026-06-22
 
 ### What's Changed

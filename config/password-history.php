@@ -1,6 +1,10 @@
 <?php
 
 return [
+    // Add history validation for the authenticated trait user to Laravel's default password policy.
+    // Disable when the app's default policy also edits other users; pass their model to the rule explicitly.
+    'register_default_rule' => true,
+
     // Number of previous passwords remembered per model. Zero or a negative value keeps them all.
     // @phpstan-ignore-next-line
     'depth' => (int) env('PASSWORD_HISTORY_DEPTH', 10),

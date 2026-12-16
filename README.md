@@ -92,6 +92,12 @@ The trait applies the `hashed` cast to the password column by itself. You do not
 
 ### Validation rule
 
+The package automatically adds history validation to Laravel's `Password::default()` and `Password::defaults()` rules. This makes forms such as Filament's edit profile show a reused password error under their own field, including nested fields such as `data.password`. The application's existing password policy and custom rules are preserved.
+
+This automatic rule checks the currently authenticated user of the default auth guard, and only when that model uses `HasPasswordHistory`. Guests and models without the trait keep the application's password policy. The user is resolved each time the default rule is built.
+
+If the default policy is also used to change **other users'** passwords, set `password-history.register_default_rule` to `false` in the published config and pass the target model to `HasPasswordInHistory` explicitly. Do the same for forms using a different auth guard. Guest password reset forms can also use an explicit rule with the user resolved by the password broker; the trait still blocks reuse on save either way.
+
 The rule reports a reused password together with the other validation errors of the form:
 
 ```php
@@ -113,7 +119,7 @@ public function rules(): array
 }
 ```
 
-Without the rule you are still protected: saving a reused password throws `PasswordInHistoryException`, which Laravel renders as a validation error on the password field (a 422 response for JSON requests, a redirect back with errors otherwise).
+Saving a reused password still throws `PasswordInHistoryException`, which Laravel renders as a validation error on the model's password column (a 422 response for JSON requests, a redirect back with errors otherwise). Forms with a different state path need default-policy validation or an explicit rule to display that error next to the correct field.
 
 ### Hashed passwords
 
@@ -158,6 +164,8 @@ Each check compares the new password with every stored hash, and each comparison
 ## Upgrading from 1.x
 
 - PHP 8.3 and Laravel 12 are now the minimum versions.
+- Laravel's default password policy now includes history validation for the authenticated trait user. Apps that use that same policy to edit other users' passwords should disable `password-history.register_default_rule` and add a rule targeting the correct model.
+- Override `passwordHistoryColumn()` to customize the password column; the former `password_field_column` trait property is no longer used.
 - Passwords hashed with `Hash::make()` or `bcrypt()` before reaching the model are now checked and recorded, where 1.x skipped them silently. Updating to a hash made outside the application throws `PasswordAlreadyHashedException`, unless `reject_hashed_updates` is `false`.
 - The `hash` binding resolves to `Beliven\PasswordHistory\Hashing\RecordingHashManager`, a subclass of `Illuminate\Hashing\HashManager`.
 - `PasswordHistory::addPasswordToHistory()` throws `PasswordAlreadyHashedException` for a hashed value instead of returning `null`.

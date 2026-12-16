@@ -3,6 +3,7 @@
 namespace Beliven\PasswordHistory;
 
 use Beliven\PasswordHistory\Hashing\RecordingHashManager;
+use Beliven\PasswordHistory\Rules\PasswordDefaults;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
@@ -11,6 +12,7 @@ use Illuminate\Hashing\HashManager;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -39,6 +41,13 @@ class PasswordHistoryServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->forgetPlainTextsAfterEachUnitOfWork();
+        $this->app->booted(function () {
+            // App providers may configure their password policy after this provider has booted.
+            if (config('password-history.register_default_rule', true) && !Password::$defaultCallback instanceof PasswordDefaults) {
+                $default = Password::$defaultCallback;
+                Password::defaults(new PasswordDefaults($default instanceof Password || is_callable($default) ? $default : null));
+            }
+        });
     }
 
     private function forgetPlainTextsAfterEachUnitOfWork(): void
