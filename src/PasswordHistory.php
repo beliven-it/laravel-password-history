@@ -2,6 +2,7 @@
 
 namespace Beliven\PasswordHistory;
 
+use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
 use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Models\PasswordHash;
 use Illuminate\Database\Eloquent\Model;
@@ -17,10 +18,10 @@ class PasswordHistory
             ->contains(fn (string $hash) => Hash::check($newPassword, $hash));
     }
 
-    public function addPasswordToHistory(Model $model, #[\SensitiveParameter] string $newPassword): ?PasswordHash
+    public function addPasswordToHistory(Model $model, #[\SensitiveParameter] string $newPassword): PasswordHash
     {
         if (Hash::isHashed($newPassword)) {
-            return null;
+            throw new PasswordAlreadyHashedException;
         }
 
         if ($this->hasPasswordInHistory($model, $newPassword)) {

@@ -2,6 +2,7 @@
 
 namespace Beliven\PasswordHistory\Traits;
 
+use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
 use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Facades\PasswordHistory;
 use Illuminate\Database\Eloquent\Model;
@@ -62,8 +63,24 @@ trait HasPasswordHistory
 
         $plain = $this->pendingPlainPassword();
 
-        if ($plain !== null && PasswordHistory::hasPasswordInHistory($this, $plain)) {
+        if ($plain === null) {
+            $this->guardHashedPasswordChange();
+
+            return;
+        }
+
+        if (PasswordHistory::hasPasswordInHistory($this, $plain)) {
             throw new PasswordInHistoryException;
+        }
+    }
+
+    // Creation stays permissive because factories and seeders commonly assign Hash::make() values.
+    protected function guardHashedPasswordChange(): void
+    {
+        $stored = $this->attributes[$this->passwordHistoryColumn()] ?? null;
+
+        if ($stored !== null && config('password-history.reject_hashed_updates', true)) {
+            throw new PasswordAlreadyHashedException;
         }
     }
 
