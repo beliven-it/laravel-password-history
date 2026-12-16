@@ -2,6 +2,17 @@
 
 namespace Beliven\PasswordHistory;
 
+use Beliven\PasswordHistory\Hashing\RecordingHashManager;
+use Beliven\PasswordHistory\Rules\PasswordDefaults;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Hashing\HashManager;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -9,14 +20,49 @@ class PasswordHistoryServiceProvider extends PackageServiceProvider
 {
     public function configurePackage(Package $package): void
     {
-        /*
-         * This class is a Package Service Provider
-         *
-         * More info: https://github.com/spatie/laravel-package-tools
-         */
         $package
             ->name('laravel-password-history')
             ->hasConfigFile()
             ->hasMigration('create_password-history_table');
+    }
+
+    public function packageRegistered(): void
+    {
+        // An application that binds its own hash manager keeps it: passwords it hashes are then treated as external.
+        $this->app->extend('hash', function (mixed $manager, Application $app) {
+            return $manager instanceof HashManager && $manager::class === HashManager::class
+                ? new RecordingHashManager($app)
+                : $manager;
+        });
+
+        Hash::clearResolvedInstance('hash');
+    }
+
+    public function packageBooted(): void
+    {
+        $this->forgetPlainTextsAfterEachUnitOfWork();
+        $this->app->booted(function () {
+            // App providers may configure their password policy after this provider has booted.
+            if (config('password-history.register_default_rule', true) && !Password::$defaultCallback instanceof PasswordDefaults) {
+                $default = Password::$defaultCallback;
+                Password::defaults(new PasswordDefaults($default instanceof Password || is_callable($default) ? $default : null));
+            }
+        });
+    }
+
+    private function forgetPlainTextsAfterEachUnitOfWork(): void
+    {
+        $this->callAfterResolving('events', function (Dispatcher $events) {
+            $events->listen(
+                [RequestHandled::class, JobProcessed::class, JobExceptionOccurred::class, CommandFinished::class],
+                function () {
+                    $manager = Hash::getFacadeRoot();
+
+                    if ($manager instanceof RecordingHashManager) {
+                        $manager->forgetPlainTexts();
+                    }
+                },
+            );
+        });
     }
 }

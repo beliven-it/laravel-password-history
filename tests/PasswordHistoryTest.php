@@ -5,7 +5,6 @@ use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Facades\PasswordHistory as PasswordHistoryFacade;
 use Beliven\PasswordHistory\Models\PasswordHash;
 use Beliven\PasswordHistory\PasswordHistory;
-use Beliven\PasswordHistory\Rules\HasPasswordInHistory;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 
@@ -183,7 +182,7 @@ describe('Password history edge cases', function () {
         expect($count)->toBe(0);
     });
 
-    it('should prevent the creation of a user password in history when using double casting', function () {
+    it('should not hash an already hashed password twice', function () {
         $passwordHash = Hash::make('password');
 
         $model = new TestModelWithTrait;
@@ -191,7 +190,7 @@ describe('Password history edge cases', function () {
         $model->id = 123;
         $model->save();
 
-        $this->assertDatabaseMissing('password_hashes', [
+        $this->assertDatabaseHas('password_hashes', [
             'model_type' => get_class($model),
             'model_id'   => $model->id,
         ]);
@@ -244,19 +243,4 @@ describe('Password history edge cases', function () {
         ]);
     });
 
-});
-
-describe('Validation Rule', function () {
-    it('should block the validation when a password is already in history', function () {
-        $model = new TestModelWithTrait;
-        $model->id = 123;
-        $model->password = 'password';
-        $model->save();
-
-        $rule = new HasPasswordInHistory($model);
-
-        $rule->validate('password', 'password', function ($message) {
-            expect($message)->toBe(DomainErrorsEnum::PASSWORD_IN_HISTORY->message());
-        });
-    });
 });

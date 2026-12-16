@@ -19,7 +19,7 @@ enum DomainErrorsEnum
     {
         return match ($this) {
             DomainErrorsEnum::PASSWORD_IN_HISTORY     => 'Password already in history',
-            DomainErrorsEnum::PASSWORD_ALREADY_HASHED => 'Password already hashed',
+            DomainErrorsEnum::PASSWORD_ALREADY_HASHED => 'The password was assigned already hashed, so it cannot be checked against the history. Assign the plain text password and let the model hash it.',
         };
     }
 }

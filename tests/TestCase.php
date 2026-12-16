@@ -22,7 +22,14 @@ class TestCase extends Orchestra
             $table->id();
             $table->string('password')->nullable();
             $table->string('name')->nullable();
+            $table->string('secret')->nullable();
             $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('custom_key_models', function ($table) {
+            $table->id('user_id');
+            $table->string('password')->nullable();
         });
 
         Factory::guessFactoryNamesUsing(
@@ -33,6 +40,7 @@ class TestCase extends Orchestra
     protected function tearDown(): void
     {
         Schema::dropIfExists('test_models');
+        Schema::dropIfExists('custom_key_models');
         Schema::dropIfExists('password_hashes');
 
         parent::tearDown();

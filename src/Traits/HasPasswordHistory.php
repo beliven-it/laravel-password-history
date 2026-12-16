@@ -2,77 +2,173 @@
 
 namespace Beliven\PasswordHistory\Traits;
 
+use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
+use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Facades\PasswordHistory;
-use Illuminate\Support\Facades\DB;
+use Beliven\PasswordHistory\Hashing\RecordingHashManager;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Hash;
 
-// @phpstan-ignore-next-line
+/**
+ * @mixin Model
+ */
 trait HasPasswordHistory
 {
-    protected string $password_field_column = 'password';
+    /** @var array{plain: string, hash: string}|null */
+    private ?array $pendingPassword = null;
 
-    private ?string $plain_text_password = null;
-
-    protected function traitCasts(): array
+    public static function bootHasPasswordHistory(): void
     {
-        return [
-            $this->password_field_column => 'hashed',
-        ];
+        static::updating(fn (self $model) => $model->guardPasswordChange());
+        static::created(fn (self $model) => $model->recordPendingPassword());
+        // A password saved quietly earlier is still pending: record only what this update wrote.
+        static::updated(fn (self $model) => $model->recordPendingPassword($model->wasChanged($model->passwordHistoryColumn())));
+        static::deleted(fn (self $model) => $model->clearPasswordHistory());
     }
 
-    public function getCasts(): array
+    public function initializeHasPasswordHistory(): void
     {
-        return array_merge(parent::getCasts(), $this->traitCasts());
+        $this->mergeCasts([$this->passwordHistoryColumn() => 'hashed']);
     }
 
-    protected static function bootHasPasswordHistory(): void
+    public function passwordHistoryColumn(): string
     {
-        static::created(function ($model) {
-            $model->handleCreating();
-        });
-
-        static::updating(function ($model) {
-            $model->handleUpdating();
-        });
+        return 'password';
     }
 
-    protected function castAttributeAsHashedString($key, $value): string
-    {
-        $this->plain_text_password = $value;
-
-        return parent::castAttributeAsHashedString($key, $value);
-    }
-
-    public function hasPasswordInHistory(string $newPassword): bool
+    public function hasPasswordInHistory(#[\SensitiveParameter] string $newPassword): bool
     {
         return PasswordHistory::hasPasswordInHistory($this, $newPassword);
     }
 
-    protected function savePasswordInHistory(string $newPassword): void
+    /**
+     * @param  string  $key
+     * @param  mixed  $value
+     * @return string|null
+     */
+    protected function castAttributeAsHashedString($key, #[\SensitiveParameter] $value)
     {
-        DB::transaction(function () use ($newPassword) {
-            $passwordEntry = PasswordHistory::addPasswordToHistory($this, $newPassword);
-        });
+        $hashed = parent::castAttributeAsHashedString($key, $value);
+
+        if ($key !== $this->passwordHistoryColumn()) {
+            return $hashed;
+        }
+
+        if (is_string($value) && is_string($hashed) && $hashed !== $value) {
+            $this->pendingPassword = ['plain' => $value, 'hash' => $hashed];
+            // The trait keeps this plain text itself, so the copy the cast just left in the hash manager can go.
+            $this->recordingHashManager()?->pullPlainText($hashed);
+        } else {
+            $this->pendingPassword = null;
+        }
+
+        return $hashed;
     }
 
-    protected function handleCreating(): void
+    protected function guardPasswordChange(): void
     {
-        if (is_null($this->plain_text_password)) {
+        if (!$this->isDirty($this->passwordHistoryColumn())) {
             return;
         }
 
-        $this->savePasswordInHistory($this->plain_text_password);
+        $plain = $this->pendingPlainPassword();
+
+        if ($plain === null) {
+            $plain = $this->recoverHashedPassword();
+
+            if ($plain === null) {
+                $this->guardExternalHashChange();
+
+                return;
+            }
+
+            if ($this->isRehashOfOriginalPassword($plain)) {
+                $this->pendingPassword = null;
+
+                return;
+            }
+        }
+
+        if (PasswordHistory::hasPasswordInHistory($this, $plain)) {
+            throw new PasswordInHistoryException($this->passwordHistoryColumn());
+        }
     }
 
-    protected function handleUpdating(): void
+    // Creation stays permissive because seeders and imports may carry hashes made outside the application.
+    protected function guardExternalHashChange(): void
     {
-        if (!$this->isDirty($this->password_field_column)) {
+        $stored = $this->attributes[$this->passwordHistoryColumn()] ?? null;
+
+        if ($stored !== null && config('password-history.reject_hashed_updates', true)) {
+            throw new PasswordAlreadyHashedException;
+        }
+    }
+
+    protected function recordPendingPassword(bool $written = true): void
+    {
+        if ($this->pendingPlainPassword() === null) {
+            $this->recoverHashedPassword();
+        }
+
+        $hash = $this->pendingPlainPassword() !== null ? $this->pendingPassword['hash'] ?? null : null;
+        $this->pendingPassword = null;
+
+        if ($hash === null || !$written) {
             return;
         }
 
-        if (is_null($this->plain_text_password)) {
+        PasswordHistory::recordHash($this, $hash);
+    }
+
+    protected function clearPasswordHistory(): void
+    {
+        // A soft deleted model can be restored, so its history must survive until the row is gone.
+        if (method_exists($this, 'isForceDeleting') && !$this->isForceDeleting()) {
             return;
         }
 
-        $this->savePasswordInHistory($this->plain_text_password);
+        PasswordHistory::clearHistory($this);
+    }
+
+    private function recoverHashedPassword(): ?string
+    {
+        $stored = $this->attributes[$this->passwordHistoryColumn()] ?? null;
+
+        if (!is_string($stored)) {
+            return null;
+        }
+
+        $plain = $this->recordingHashManager()?->pullPlainText($stored);
+
+        if ($plain !== null) {
+            $this->pendingPassword = ['plain' => $plain, 'hash' => $stored];
+        }
+
+        return $plain;
+    }
+
+    // Laravel rehashes the current password on login when the hashing options change: that is not a reuse.
+    private function isRehashOfOriginalPassword(#[\SensitiveParameter] string $plain): bool
+    {
+        $original = $this->getRawOriginal($this->passwordHistoryColumn());
+
+        return is_string($original) && Hash::needsRehash($original) && Hash::check($plain, $original);
+    }
+
+    private function pendingPlainPassword(): ?string
+    {
+        // Assignments that skip the cast, such as null or setRawAttributes(), leave a stale entry behind.
+        if ($this->pendingPassword === null || ($this->attributes[$this->passwordHistoryColumn()] ?? null) !== $this->pendingPassword['hash']) {
+            return null;
+        }
+
+        return $this->pendingPassword['plain'];
+    }
+
+    private function recordingHashManager(): ?RecordingHashManager
+    {
+        $manager = Hash::getFacadeRoot();
+
+        return $manager instanceof RecordingHashManager ? $manager : null;
     }
 }
