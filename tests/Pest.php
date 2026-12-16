@@ -2,8 +2,10 @@
 
 use Beliven\PasswordHistory\Tests\TestCase;
 use Beliven\PasswordHistory\Traits\HasPasswordHistory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Hash;
 
 uses(TestCase::class)->in(__DIR__);
 
@@ -97,4 +99,40 @@ class TestModelWithCast extends Model
     protected $casts = [
         'password' => 'hashed',
     ];
+}
+
+class AttributeMutatorModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $table = 'test_models';
+
+    protected function password(): Attribute
+    {
+        return Attribute::make(set: fn (string $value) => Hash::make($value));
+    }
+}
+
+class LegacyMutatorModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $table = 'test_models';
+
+    public function setPasswordAttribute(string $value): void
+    {
+        $this->attributes['password'] = Hash::make($value);
+    }
+}
+
+class AccessorOnlyModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $table = 'test_models';
+
+    protected function password(): Attribute
+    {
+        return Attribute::make(get: fn (?string $value) => $value);
+    }
 }

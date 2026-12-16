@@ -6,6 +6,7 @@ use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
 use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Facades\PasswordHistory;
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
 
 /**
  * @mixin Model
@@ -26,7 +27,19 @@ trait HasPasswordHistory
 
     public function initializeHasPasswordHistory(): void
     {
-        $this->mergeCasts([$this->passwordHistoryColumn() => 'hashed']);
+        $column = $this->passwordHistoryColumn();
+
+        // A set mutator runs instead of the cast, so the plain password would never reach the history.
+        if ($this->hasSetMutator($column) || $this->hasAttributeSetMutator($column)) {
+            throw new LogicException(sprintf(
+                '%s mutates the [%s] attribute, which bypasses the password history. Remove the mutator: %s applies the hashed cast itself.',
+                static::class,
+                $column,
+                HasPasswordHistory::class,
+            ));
+        }
+
+        $this->mergeCasts([$column => 'hashed']);
     }
 
     public function passwordHistoryColumn(): string
