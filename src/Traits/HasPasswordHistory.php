@@ -62,7 +62,9 @@ trait HasPasswordHistory
         $hashed = parent::castAttributeAsHashedString($key, $value);
 
         if ($key === $this->passwordHistoryColumn()) {
-            $this->pendingPassword = $hashed !== $value ? ['plain' => $value, 'hash' => $hashed] : null;
+            $this->pendingPassword = is_string($value) && is_string($hashed) && $hashed !== $value
+                ? ['plain' => $value, 'hash' => $hashed]
+                : null;
         }
 
         return $hashed;

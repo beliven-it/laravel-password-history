@@ -2,6 +2,7 @@
 
 namespace Beliven\PasswordHistory\Models;
 
+use Beliven\PasswordHistory\Database\Factories\ModelFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  */
 class PasswordHash extends Model
 {
+    /** @use HasFactory<ModelFactory> */
     use HasFactory;
 
     protected $table = 'password_hashes';
@@ -25,9 +27,17 @@ class PasswordHash extends Model
         'hash',
     ];
 
+    /**
+     * @return MorphTo<Model, $this>
+     */
     public function model(): MorphTo
     {
         return $this->morphTo('model');
+    }
+
+    protected static function newFactory(): ModelFactory
+    {
+        return ModelFactory::new();
     }
 
     /**
