@@ -26,6 +26,19 @@ class TestModelWithTrait extends Model
     protected $table = 'test_models';
 }
 
+class CustomKeyModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    protected $table = 'custom_key_models';
+
+    protected $primaryKey = 'user_id';
+}
+
 class TestModelWithCast extends Model
 {
     use HasPasswordHistory;

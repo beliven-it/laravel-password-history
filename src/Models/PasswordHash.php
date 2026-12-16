@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * App\Models\User
- *
  * @property int $id
  * @property string $hash
+ * @property string $model_type
+ * @property int|string $model_id
  *
- * @method static \Illuminate\Database\Eloquent\Builder|PasswordHash byModel($value): Builder
+ * @method static Builder<PasswordHash> byModel(Model $model)
  */
 class PasswordHash extends Model
 {
@@ -30,12 +30,14 @@ class PasswordHash extends Model
         return $this->morphTo('model');
     }
 
+    /**
+     * @param  Builder<PasswordHash>  $query
+     * @return Builder<PasswordHash>
+     */
     public function scopeByModel(Builder $query, Model $model): Builder
     {
-        $id = $model->getAttribute('id');
-
         return $query
-            ->where('model_type', $model::class)
-            ->where('model_id', $id);
+            ->where('model_type', $model->getMorphClass())
+            ->where('model_id', $model->getKey());
     }
 }

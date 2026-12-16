@@ -25,6 +25,11 @@ class TestCase extends Orchestra
             $table->timestamps();
         });
 
+        Schema::create('custom_key_models', function ($table) {
+            $table->id('user_id');
+            $table->string('password')->nullable();
+        });
+
         Factory::guessFactoryNamesUsing(
             fn (string $modelName) => 'Beliven\\PasswordHistory\\Database\\Factories\\' . class_basename($modelName) . 'Factory'
         );
@@ -33,6 +38,7 @@ class TestCase extends Orchestra
     protected function tearDown(): void
     {
         Schema::dropIfExists('test_models');
+        Schema::dropIfExists('custom_key_models');
         Schema::dropIfExists('password_hashes');
 
         parent::tearDown();
