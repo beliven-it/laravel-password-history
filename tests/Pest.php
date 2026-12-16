@@ -2,6 +2,8 @@
 
 use Beliven\PasswordHistory\Tests\TestCase;
 use Beliven\PasswordHistory\Traits\HasPasswordHistory;
+use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -99,6 +101,11 @@ class TestModelWithCast extends Model
     protected $casts = [
         'password' => 'hashed',
     ];
+}
+
+class AuthenticatableModel extends TestModelWithTrait implements Authenticatable
+{
+    use AuthenticatableTrait;
 }
 
 class AttributeMutatorModel extends Model

@@ -182,7 +182,7 @@ describe('Password history edge cases', function () {
         expect($count)->toBe(0);
     });
 
-    it('should prevent the creation of a user password in history when using double casting', function () {
+    it('should not hash an already hashed password twice', function () {
         $passwordHash = Hash::make('password');
 
         $model = new TestModelWithTrait;
@@ -190,7 +190,7 @@ describe('Password history edge cases', function () {
         $model->id = 123;
         $model->save();
 
-        $this->assertDatabaseMissing('password_hashes', [
+        $this->assertDatabaseHas('password_hashes', [
             'model_type' => get_class($model),
             'model_id'   => $model->id,
         ]);

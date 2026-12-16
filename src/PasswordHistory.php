@@ -4,6 +4,7 @@ namespace Beliven\PasswordHistory;
 
 use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
 use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
+use Beliven\PasswordHistory\Hashing\RecordingHashManager;
 use Beliven\PasswordHistory\Models\PasswordHash;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -28,15 +29,22 @@ class PasswordHistory
             throw new PasswordInHistoryException;
         }
 
-        return $this->recordPassword($model, $newPassword);
+        $hash = Hash::make($newPassword);
+        $manager = Hash::getFacadeRoot();
+
+        if ($manager instanceof RecordingHashManager) {
+            $manager->pullPlainText($hash);
+        }
+
+        return $this->recordHash($model, $hash);
     }
 
-    // Skips the history check so callers that already ran it do not pay the hash comparisons twice.
-    public function recordPassword(Model $model, #[\SensitiveParameter] string $newPassword): PasswordHash
+    // Takes a hash the caller already holds, typically the model's own, and skips the history check it already ran.
+    public function recordHash(Model $model, string $hash): PasswordHash
     {
-        return DB::transaction(function () use ($model, $newPassword) {
+        return DB::transaction(function () use ($model, $hash) {
             $entry = new PasswordHash;
-            $entry->hash = Hash::make($newPassword);
+            $entry->hash = $hash;
             $entry->model()->associate($model);
             $entry->save();
 

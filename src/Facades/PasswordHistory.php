@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static bool hasPasswordInHistory(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
  * @method static \Beliven\PasswordHistory\Models\PasswordHash addPasswordToHistory(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
- * @method static \Beliven\PasswordHistory\Models\PasswordHash recordPassword(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
+ * @method static \Beliven\PasswordHistory\Models\PasswordHash recordHash(\Illuminate\Database\Eloquent\Model $model, string $hash)
  * @method static void clearHistory(\Illuminate\Database\Eloquent\Model $model)
  *
  * @see \Beliven\PasswordHistory\PasswordHistory

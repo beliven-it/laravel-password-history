@@ -1,11 +1,19 @@
 <?php
 
-it('refuses a model that mutates the password column', function (string $class) {
-    new $class;
+it('tracks a password hashed by a set mutator', function (string $class) {
+    $model = new $class;
+    $model->password = 'password';
+    $model->save();
+
+    $model->password = 'new-password';
+    $model->save();
+
+    expect($model->hasPasswordInHistory('password'))->toBeTrue()
+        ->and($model->hasPasswordInHistory('new-password'))->toBeTrue();
 })->with([
     'attribute mutator' => AttributeMutatorModel::class,
     'legacy mutator'    => LegacyMutatorModel::class,
-])->throws(LogicException::class, 'hashed cast');
+]);
 
 it('accepts a model with a password accessor only', function () {
     expect(new AccessorOnlyModel)->toBeInstanceOf(AccessorOnlyModel::class);
