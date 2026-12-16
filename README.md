@@ -161,7 +161,7 @@ Each check compares the new password with every stored hash, and each comparison
 - Passwords hashed with `Hash::make()` or `bcrypt()` before reaching the model are now checked and recorded, where 1.x skipped them silently. Updating to a hash made outside the application throws `PasswordAlreadyHashedException`, unless `reject_hashed_updates` is `false`.
 - The `hash` binding resolves to `Beliven\PasswordHistory\Hashing\RecordingHashManager`, a subclass of `Illuminate\Hashing\HashManager`.
 - `PasswordHistory::addPasswordToHistory()` throws `PasswordAlreadyHashedException` for a hashed value instead of returning `null`.
-- A reused password answers 422 with a validation error instead of a 400 response.
+- `PasswordInHistoryException` extends `Illuminate\Validation\ValidationException` instead of `BaseException`, so a reused password answers 422 with a validation error instead of a 400 response, and it is no longer reported.
 - For models registered in a morph map, 1.x stored the history but never found it, so it was never checked or trimmed. It is now: entries saved meanwhile count towards the history and are trimmed at the next password change.
 
 ## Testing

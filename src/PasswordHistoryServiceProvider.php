@@ -2,10 +2,8 @@
 
 namespace Beliven\PasswordHistory;
 
-use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Hashing\RecordingHashManager;
 use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\Events\RequestHandled;
@@ -13,7 +11,6 @@ use Illuminate\Hashing\HashManager;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -42,7 +39,6 @@ class PasswordHistoryServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->forgetPlainTextsAfterEachUnitOfWork();
-        $this->renderReusedPasswordsAsValidationErrors();
     }
 
     private function forgetPlainTextsAfterEachUnitOfWork(): void
@@ -57,21 +53,6 @@ class PasswordHistoryServiceProvider extends PackageServiceProvider
                         $manager->forgetPlainTexts();
                     }
                 },
-            );
-        });
-    }
-
-    private function renderReusedPasswordsAsValidationErrors(): void
-    {
-        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
-            // map() lives on the framework handler, not on the contract: a custom handler may lack it.
-            if (!method_exists($handler, 'map')) {
-                return;
-            }
-
-            $handler->map(
-                PasswordInHistoryException::class,
-                fn (PasswordInHistoryException $e) => ValidationException::withMessages([$e->attribute => __($e->getMessage())]),
             );
         });
     }
