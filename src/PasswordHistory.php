@@ -45,6 +45,11 @@ class PasswordHistory
         });
     }
 
+    public function clearHistory(Model $model): void
+    {
+        PasswordHash::byModel($model)->delete();
+    }
+
     private function trimHistory(Model $model): void
     {
         $depth = (int) config('password-history.depth');

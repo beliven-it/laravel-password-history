@@ -3,6 +3,7 @@
 use Beliven\PasswordHistory\Tests\TestCase;
 use Beliven\PasswordHistory\Traits\HasPasswordHistory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 uses(TestCase::class)->in(__DIR__);
 
@@ -69,6 +70,18 @@ class OtherHashedAttributeModel extends Model
     {
         return ['name' => 'hashed'];
     }
+}
+
+class SoftDeletingModel extends Model
+{
+    use HasPasswordHistory;
+    use SoftDeletes;
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    protected $table = 'test_models';
 }
 
 class TestModelWithCast extends Model

@@ -20,6 +20,7 @@ trait HasPasswordHistory
         static::created(fn (self $model) => $model->recordPendingPassword());
         // A password saved quietly earlier is still pending: record only what this update wrote.
         static::updated(fn (self $model) => $model->recordPendingPassword($model->wasChanged($model->passwordHistoryColumn())));
+        static::deleted(fn (self $model) => $model->clearPasswordHistory());
     }
 
     public function initializeHasPasswordHistory(): void
@@ -76,6 +77,16 @@ trait HasPasswordHistory
         }
 
         PasswordHistory::recordPassword($this, $plain);
+    }
+
+    protected function clearPasswordHistory(): void
+    {
+        // A soft deleted model can be restored, so its history must survive until the row is gone.
+        if (method_exists($this, 'isForceDeleting') && !$this->isForceDeleting()) {
+            return;
+        }
+
+        PasswordHistory::clearHistory($this);
     }
 
     private function pendingPlainPassword(): ?string

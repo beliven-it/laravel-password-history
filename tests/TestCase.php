@@ -24,6 +24,7 @@ class TestCase extends Orchestra
             $table->string('name')->nullable();
             $table->string('secret')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('custom_key_models', function ($table) {
