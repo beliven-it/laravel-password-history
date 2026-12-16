@@ -96,7 +96,7 @@ The package automatically adds history validation to Laravel's `Password::defaul
 
 This automatic rule checks the currently authenticated user of the default auth guard, and only when that model uses `HasPasswordHistory`. Guests and models without the trait keep the application's password policy. The user is resolved each time the default rule is built.
 
-If the default policy is also used to change **other users'** passwords, set `password-history.register_default_rule` to `false` in the published config and pass the target model to `HasPasswordInHistory` explicitly. Do the same for forms using a different auth guard. Guest password reset forms can also use an explicit rule with the user resolved by the password broker; the trait still blocks reuse on save either way.
+If the default policy is also used to change **other users'** passwords, set `password-history.register_default_rule` to `false` (or `PASSWORD_HISTORY_REGISTER_DEFAULT_RULE=false` in `.env`) and pass the target model to `HasPasswordInHistory` explicitly. Do the same for forms using a different auth guard. Guest password reset forms can also use an explicit rule with the user resolved by the password broker; the trait still blocks reuse on save either way.
 
 The rule reports a reused password together with the other validation errors of the form:
 

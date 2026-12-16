@@ -6,6 +6,7 @@ use Beliven\PasswordHistory\Rules\HasPasswordInHistory;
 use Beliven\PasswordHistory\Rules\PasswordDefaults;
 use Illuminate\Auth\Authenticatable;
 use Illuminate\Contracts\Validation\Rule;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -141,3 +142,26 @@ it('preserves callbacks that return a different validation rule', function () {
     expect(Validator::make(['password' => 'custom'], ['password' => [Password::default()]])->passes())->toBeTrue()
         ->and(Validator::make(['password' => 'Fresh-Secret-2!'], ['password' => [Password::default()]])->fails())->toBeTrue();
 });
+
+it('reads automatic registration as a boolean from the environment', function (string $value, bool $expected) {
+    $env = Env::getRepository();
+    $key = 'PASSWORD_HISTORY_REGISTER_DEFAULT_RULE';
+    $previous = $env->get($key);
+    $env->clear($key);
+    $env->set($key, $value);
+
+    try {
+        $config = require __DIR__ . '/../config/password-history.php';
+        expect($config['register_default_rule'])->toBe($expected);
+    } finally {
+        $env->clear($key);
+        if ($previous !== null) {
+            $env->set($key, $previous);
+        }
+    }
+})->with([
+    'true'  => ['true', true],
+    'false' => ['false', false],
+    'one'   => ['1', true],
+    'zero'  => ['0', false],
+]);
