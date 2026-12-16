@@ -130,7 +130,7 @@ The plain text stays in memory only as long as the request already holds it: eac
 | Situation | Behaviour |
 |---|---|
 | A hash made by `Hash::make()` or `bcrypt()` in the same request | Checked and recorded like a plain password |
-| Laravel rehashing the current password on login | Accepted without touching the history |
+| Laravel rehashing the current password on login or in `Auth::logoutOtherDevices()` | Accepted without touching the history |
 | Updating to a hash made elsewhere (an import, another system) | `PasswordAlreadyHashedException`, unless `reject_hashed_updates` is `false` |
 | Creating a model with a hash made elsewhere | Accepted without history |
 

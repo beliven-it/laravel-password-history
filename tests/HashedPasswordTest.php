@@ -5,6 +5,7 @@ use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Models\PasswordHash;
 use Beliven\PasswordHistory\PasswordHistory;
 use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 
@@ -74,6 +75,21 @@ describe('passwords hashed by Laravel', function () {
             ->rehashPasswordIfRequired($user, ['password' => 'password']);
 
         expect(password_get_info($user->fresh()->password)['options']['cost'])->toBe(5)
+            ->and(PasswordHash::byModel($user)->count())->toBe(1);
+    });
+
+    it('lets logging out other devices rehash the current password', function () {
+        Config::set('auth.providers.users.model', AuthenticatableModel::class);
+        $user = new AuthenticatableModel;
+        $user->password = 'password';
+        $user->save();
+        $previousHash = $user->password;
+
+        Auth::login($user);
+        Auth::logoutOtherDevices('password');
+
+        expect($user->fresh()->password)->not->toBe($previousHash)
+            ->and(Hash::check('password', $user->fresh()->password))->toBeTrue()
             ->and(PasswordHash::byModel($user)->count())->toBe(1);
     });
 });

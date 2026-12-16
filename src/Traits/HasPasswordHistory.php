@@ -6,6 +6,7 @@ use Beliven\PasswordHistory\Exceptions\PasswordAlreadyHashedException;
 use Beliven\PasswordHistory\Exceptions\PasswordInHistoryException;
 use Beliven\PasswordHistory\Facades\PasswordHistory;
 use Beliven\PasswordHistory\Hashing\RecordingHashManager;
+use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 
@@ -147,12 +148,26 @@ trait HasPasswordHistory
         return $plain;
     }
 
-    // Laravel rehashes the current password on login when the hashing options change: that is not a reuse.
+    // Laravel rehashes the current password on login when the options change, and always when logging out other devices.
     private function isRehashOfOriginalPassword(#[\SensitiveParameter] string $plain): bool
     {
         $original = $this->getRawOriginal($this->passwordHistoryColumn());
 
-        return is_string($original) && Hash::needsRehash($original) && Hash::check($plain, $original);
+        return is_string($original)
+            && (Hash::needsRehash($original) || $this->isRehashedByUserProvider())
+            && Hash::check($plain, $original);
+    }
+
+    // A user assigning their current password through Hash::make() must still be refused, so only the provider's rehash counts.
+    private function isRehashedByUserProvider(): bool
+    {
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            if ($frame['function'] === 'rehashPasswordIfRequired' && isset($frame['class']) && is_a($frame['class'], UserProvider::class, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function pendingPlainPassword(): ?string
