@@ -39,6 +39,38 @@ class CustomKeyModel extends Model
     protected $primaryKey = 'user_id';
 }
 
+class CustomColumnModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    protected $table = 'test_models';
+
+    public function passwordHistoryColumn(): string
+    {
+        return 'secret';
+    }
+}
+
+class OtherHashedAttributeModel extends Model
+{
+    use HasPasswordHistory;
+
+    protected $guarded = [];
+
+    public $timestamps = false;
+
+    protected $table = 'test_models';
+
+    protected function casts(): array
+    {
+        return ['name' => 'hashed'];
+    }
+}
+
 class TestModelWithCast extends Model
 {
     use HasPasswordHistory;

@@ -5,6 +5,10 @@ namespace Beliven\PasswordHistory\Facades;
 use Illuminate\Support\Facades\Facade;
 
 /**
+ * @method static bool hasPasswordInHistory(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
+ * @method static \Beliven\PasswordHistory\Models\PasswordHash|null addPasswordToHistory(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
+ * @method static \Beliven\PasswordHistory\Models\PasswordHash recordPassword(\Illuminate\Database\Eloquent\Model $model, string $newPassword)
+ *
  * @see \Beliven\PasswordHistory\PasswordHistory
  */
 class PasswordHistory extends Facade

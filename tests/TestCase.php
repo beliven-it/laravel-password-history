@@ -22,6 +22,7 @@ class TestCase extends Orchestra
             $table->id();
             $table->string('password')->nullable();
             $table->string('name')->nullable();
+            $table->string('secret')->nullable();
             $table->timestamps();
         });
 
